@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Chess vs 1000 ELO Bot</title>
+
+<style>
+body {
+    background: #312e2b;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 20px;
+    color: white;
+}
+
+h1 {
+    margin-bottom: 10px;
+}
+
+#board {
+    width: 480px;
+    height: 480px;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 0 30px rgba(0,0,0,0.6);
+}
+
+.square {
+    width: 60px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 42px;
+    cursor: pointer;
+}
+
+.light {
+    background: #f0d9b5;
+}
+
+.dark {
+    background: #b58863;
+}
+
+.selected {
+    outline: 3px solid yellow;
+}
+
+button {
+    margin-top: 15px;
+    padding: 10px 20px;
+    font-size: 16px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Play vs 1000 ELO Bot</h1>
+<div id="board"></div>
+<button onclick="resetGame()">New Game</button>
+
+<script src="https://cdn.jsdelivr.net/npm/chess.js@1.0.0/chess.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/stockfish.js"></script>
+
+<script>
+const boardElement = document.getElementById("board");
+const game = new Chess();
+let selectedSquare = null;
+
+const stockfish = new Worker("https://cdn.jsdelivr.net/npm/stockfish@16.0.0/src/stockfish.js");
+
+stockfish.postMessage("uci");
+stockfish.postMessage("setoption name UCI_LimitStrength value true");
+stockfish.postMessage("setoption name UCI_Elo value 1000");
+
+function renderBoard() {
+    boardElement.innerHTML = "";
+    const board = game.board();
+
+    for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+            const square = document.createElement("div");
+            square.classList.add("square");
+            square.classList.add((row + col) % 2 === 0 ? "light" : "dark");
+
+            const piece = board[row][col];
+            if (piece) {
+                square.textContent = getPieceSymbol(piece);
+            }
+
+            const squareName = String.fromCharCode(97 + col) + (8 - row);
+            square.dataset.square = squareName;
+            square.onclick = () => onSquareClick(squareName);
+
+            boardElement.appendChild(square);
+        }
+    }
+}
+
+function getPieceSymbol(piece) {
+    const symbols = {
+        p: "♟",
+        r: "♜",
+        n: "♞",
+        b: "♝",
+        q: "♛",
+        k: "♚"
+    };
+
+    return piece.color === "w"
+        ? symbols[piece.type].toUpperCase()
+        : symbols[piece.type];
+}
+
+function onSquareClick(square) {
+    if (selectedSquare) {
+        const move = game.move({
+            from: selectedSquare,
+            to: square,
+            promotion: "q"
+        });
+
+        selectedSquare = null;
+
+        if (move) {
+            renderBoard();
+            setTimeout(makeBotMove, 200);
+        } else {
+            renderBoard();
+        }
+    } else {
+        const piece = game.get(square);
+        if (piece && piece.color === "w") {
+            selectedSquare = square;
+            renderBoard();
+        }
+    }
+}
+
+function makeBotMove() {
+    if (game.isGameOver()) return;
+
+    stockfish.postMessage("position fen " + game.fen());
+    stockfish.postMessage("go depth 12");
+
+    stockfish.onmessage = function(event) {
+        if (event.data.startsWith("bestmove")) {
+            const move = event.data.split(" ")[1];
+            game.move({
+                from: move.substring(0,2),
+                to: move.substring(2,4),
+                promotion: "q"
+            });
+            renderBoard();
+        }
+    };
+}
+
+function resetGame() {
+    game.reset();
+    renderBoard();
+}
+
+renderBoard();
+</script>
+
+</body>
+</html>
